@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import { db } from '@/lib/supabase';
-import { approveAllOutreach, approveEmail, rejectEmail } from '../../actions';
+import { approveAllOutreach, approveEmail, rejectEmail, sendTestEmail } from '../../actions';
+import { getSettings } from '@/lib/ops';
+import { composeHtml } from '@/lib/template';
+import type { Settings } from '@/lib/types';
 import { Notices, StatusPill, name, when } from '../../ui';
 
 export default async function Approvals({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
+  const settings = await getSettings();
   const { data: raw, error } = await db()
     .from('emails')
     .select('*, prospect:prospects!emails_prospect_id_fkey(*)')
@@ -41,18 +45,19 @@ export default async function Approvals({ searchParams }: { searchParams: Promis
 
       {replies.length > 0 && <h2 style={{ marginTop: 8 }}>Replies to prospects ({replies.length})</h2>}
       {replies.map((r: any) => (
-        <Item key={r.id} r={r} />
+        <Item key={r.id} r={r} s={settings} />
       ))}
 
       {outreach.length > 0 && <h2 style={{ marginTop: 24 }}>Outreach emails ({outreach.length})</h2>}
       {outreach.map((r: any) => (
-        <Item key={r.id} r={r} />
+        <Item key={r.id} r={r} s={settings} />
       ))}
     </>
   );
 }
 
-function Item({ r }: { r: any }) {
+function Item({ r, s }: { r: any; s: Settings }) {
+  const preview = composeHtml(r.prospect, s, r.body_text || '', r.kind === 'reply' ? 'reply' : `step${r.step || 1}`);
   const p = r.prospect;
   const escalated = r.ai_summary?.startsWith('ESCALATE');
   return (
@@ -91,12 +96,20 @@ function Item({ r }: { r: any }) {
             <input type="text" name="subject" defaultValue={r.subject} required />
           </div>
           <div className="field">
-            <label>Message (footer and unsubscribe link included)</label>
+            <label>Message — [LINK] becomes the "View the Zydoo cards" button; signature and unsubscribe footer are added automatically</label>
             <textarea name="body" defaultValue={r.body_text} required />
           </div>
+          <details style={{ marginBottom: 14 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Preview as the prospect will see it</summary>
+            <p className="muted small" style={{ margin: '8px 0' }}>Shows the saved draft. After editing, use "Send test to me" to see your changes in a real inbox.</p>
+            <iframe title="Email preview" srcDoc={preview} sandbox="" style={{ width: '100%', height: 620, border: '1px solid var(--line)', borderRadius: 8, background: '#f3f2ee' }} />
+          </details>
           <div className="row">
             <button className="btn good" type="submit">
               {r.kind === 'reply' ? 'Approve & send now' : 'Approve'}
+            </button>
+            <button className="btn" formAction={sendTestEmail}>
+              Send test to me
             </button>
             <button className="btn" formAction={rejectEmail} formNoValidate>
               Reject

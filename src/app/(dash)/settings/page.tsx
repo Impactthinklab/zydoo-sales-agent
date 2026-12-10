@@ -91,6 +91,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </label>
             </div>
             <p className="muted small">Replies to prospects always need approval.</p>
+            <div className="field checks">
+              <label>
+                <input type="checkbox" name="adv_label" defaultChecked={s.adv_label} /> Add &lt;ADV&gt; to subject lines of cold emails
+              </label>
+            </div>
+            <p className="muted small">
+              Singapore's Spam Control Act requires &lt;ADV&gt; on unsolicited <em>bulk</em> email: more than 100 similar emails in 24 hours, 1,000 in 30 days or 10,000 in a year.
+              With a daily cap of 33 or less you stay under those limits; above 33 the label is added automatically. Not legal advice.
+            </p>
             <div className="grid g2">
               <div className="field">
                 <label>Auto-pause if bounce rate exceeds (%)</label>

@@ -68,6 +68,7 @@ export type Settings = {
   auto_pause_bounce_rate: number;
   auto_pause_unsub_rate: number;
   paused_reason: string | null;
+  adv_label: boolean;
 };
 
 export type EmailRow = {

@@ -1,7 +1,6 @@
 import { db } from './supabase';
 import { env } from './env';
 import type { Prospect, Settings } from './types';
-import { unsubscribeUrl } from './crypto';
 
 // ---------- Settings ----------
 
@@ -74,36 +73,18 @@ export function inSendWindow(s: Settings, tz?: string | null) {
 
 // ---------- Compliance + composition ----------
 
-/** Singapore Spam Control Act: unsolicited bulk commercial email subjects must start with "<ADV> ". */
-export function complianceSubject(p: Prospect, subject: string) {
+/**
+ * Singapore Spam Control Act: unsolicited commercial email sent *in bulk* must start with "<ADV> ".
+ * "Bulk" = more than 100 similar messages in 24 hours, 1,000 in 30 days or 10,000 in a year.
+ * The label is applied when the setting is on, or automatically whenever the daily cap could cross those thresholds.
+ */
+export function needsAdvLabel(s: Settings) {
+  return s.adv_label || s.daily_cap > 33;
+}
+
+export function complianceSubject(p: Prospect, s: Settings, subject: string) {
   const clean = subject.replace(/^\s*<ADV>\s*/i, '').trim();
-  return p.consent === 'cold' ? `<ADV> ${clean}` : clean;
-}
-
-export function trackedLink(s: Settings, step: string) {
-  const u = new URL(s.website_url);
-  u.searchParams.set('utm_source', 'zydoo-agent');
-  u.searchParams.set('utm_medium', 'email');
-  u.searchParams.set('utm_campaign', 'outreach');
-  u.searchParams.set('utm_content', step);
-  return u.toString();
-}
-
-export function composeBody(p: Prospect, s: Settings, body: string, step: string) {
-  const link = trackedLink(s, step);
-  let text = body.trim();
-  text = text.includes('[LINK]') ? text.replaceAll('[LINK]', link) : `${text}\n\n${link}`;
-  const footer = [
-    '',
-    `${s.persona_name}`,
-    `${s.sender_title}, Zydoo`,
-    s.website_url,
-    '',
-    '--',
-    s.physical_address,
-    `Don't want to hear from us? Unsubscribe in one click: ${unsubscribeUrl(p.id)}`,
-  ].join('\n');
-  return `${text}\n${footer}`;
+  return p.consent === 'cold' && needsAdvLabel(s) ? `<ADV> ${clean}` : clean;
 }
 
 export async function isSuppressed(email: string) {

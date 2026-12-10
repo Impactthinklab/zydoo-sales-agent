@@ -8,6 +8,10 @@ import { requireAdmin } from '@/lib/auth';
 import { db } from '@/lib/supabase';
 import { audit, pauseAgent, suppress } from '@/lib/ops';
 import { sendApprovedReply } from '@/lib/agent';
+import * as gmail from '@/lib/gmail';
+import { composeHtml, composeText } from '@/lib/template';
+import { getSettings } from '@/lib/ops';
+import type { Prospect } from '@/lib/types';
 import { authClient } from '@/lib/supabase';
 import { env } from '@/lib/env';
 import { STATUSES } from '@/lib/types';
@@ -52,6 +56,32 @@ export async function approveEmail(formData: FormData) {
   }
   revalidatePath('/approvals');
   redirect(`/approvals?msg=${row.kind === 'reply' ? 'Reply+sent' : 'Approved.+It+will+send+in+the+next+window'}`);
+}
+
+/** Sends the draft as it currently reads in the editor to the signed-in admin, marked [TEST]. Nothing is sent to the prospect. */
+export async function sendTestEmail(formData: FormData) {
+  const actor = await requireAdmin();
+  const id = String(formData.get('id'));
+  const subject = String(formData.get('subject') || '').trim();
+  const body = String(formData.get('body') || '').trim();
+  const { data: row } = await db().from('emails').select('step, kind, prospect:prospects!emails_prospect_id_fkey(*)').eq('id', id).single();
+  if (!row) redirect('/approvals?err=Draft+not+found');
+  const s = await getSettings();
+  const p = (row as any).prospect as Prospect;
+  const step = row.kind === 'reply' ? 'reply' : `step${row.step || 1}`;
+  try {
+    await gmail.send({
+      to: actor,
+      fromName: `${s.persona_name} from Zydoo`,
+      subject: `[TEST] ${subject}`,
+      text: composeText(p, s, body, step),
+      html: composeHtml(p, s, body, step),
+    });
+  } catch (e: any) {
+    redirect(`/approvals?err=${encodeURIComponent(e.message)}`);
+  }
+  await audit(actor, 'test_email_sent', 'email', id, { to: actor });
+  redirect(`/approvals?msg=${encodeURIComponent(`Test sent to ${actor}. The prospect has not been emailed.`)}`);
 }
 
 export async function rejectEmail(formData: FormData) {
@@ -205,6 +235,7 @@ export async function saveSettings(formData: FormData) {
     send_days: days.length ? days : [1, 2, 3, 4, 5],
     followup_days: followups.length === 2 && followups[1] > followups[0] ? followups : [4, 10],
     approve_first_emails: formData.get('approve_first_emails') === 'on',
+    adv_label: formData.get('adv_label') === 'on',
     persona_name: String(formData.get('persona_name') || 'Zoe').slice(0, 40),
     sender_title: String(formData.get('sender_title') || 'Sales Manager').slice(0, 80),
     physical_address: String(formData.get('physical_address') || '').slice(0, 300),

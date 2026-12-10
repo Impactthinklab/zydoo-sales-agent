@@ -4,7 +4,6 @@ import { analyseReply, writeOutreach } from './claude';
 import {
   audit,
   complianceSubject,
-  composeBody,
   finishRun,
   getSettings,
   inSendWindow,
@@ -15,6 +14,7 @@ import {
   suppress,
 } from './ops';
 import { unsubscribeApiUrl } from './crypto';
+import { composeHtml, composeText } from './template';
 import { env } from './env';
 import type { EmailRow, Prospect, Settings } from './types';
 
@@ -149,8 +149,8 @@ export async function runSendJob() {
         direction: 'outbound',
         kind: 'sequence',
         step,
-        subject: complianceSubject(p, firstSubject || draft.subject),
-        body_text: composeBody(p, s, draft.body, `step${step}`),
+        subject: complianceSubject(p, s, firstSubject || draft.subject),
+        body_text: draft.body.trim(),
         status: s.approve_first_emails ? 'pending_approval' : 'approved',
       };
       const { data: inserted } = await db().from('emails').insert(row).select('*').single();
@@ -188,7 +188,8 @@ async function sendSequenceEmail(row: EmailRow, p: Prospect, s: Settings): Promi
       to: p.email,
       fromName: fromName(s),
       subject: row.subject || '',
-      text: row.body_text || '',
+      text: composeText(p, s, row.body_text || '', `step${row.step || 1}`),
+      html: composeHtml(p, s, row.body_text || '', `step${row.step || 1}`),
       unsubscribeUrl: unsubscribeApiUrl(p.id),
       inReplyTo: prev?.rfc_message_id,
       threadId: p.gmail_thread_id,
@@ -342,7 +343,7 @@ export async function runReplyJob() {
         const reSubject = `Re: ${subject.replace(/^(\s*(re|aw|fwd?):\s*)+/i, '').replace(/^\s*<ADV>\s*/i, '')}`;
         await db().from('emails').insert({
           prospect_id: prospect.id, direction: 'outbound', kind: 'reply', status: 'pending_approval', subject: reSubject,
-          body_text: composeBody(prospect, s, a.draft_body, 'reply'), in_reply_to: inbound.id, classification: a.classification,
+          body_text: a.draft_body.trim(), in_reply_to: inbound.id, classification: a.classification,
           ai_summary: a.escalate ? `ESCALATE: ${a.escalation_reason}` : a.summary,
         });
         summary.drafts++;
@@ -380,7 +381,8 @@ export async function sendApprovedReply(emailId: string, actor: string, subject:
     to: p.email,
     fromName: fromName(s),
     subject,
-    text: body,
+    text: composeText(p, s, body, 'reply'),
+    html: composeHtml(p, s, body, 'reply'),
     unsubscribeUrl: unsubscribeApiUrl(p.id),
     inReplyTo: inbound?.rfc_message_id,
     threadId: inbound?.gmail_thread_id || p.gmail_thread_id,

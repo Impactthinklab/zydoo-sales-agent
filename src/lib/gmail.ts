@@ -105,10 +105,13 @@ export type OutMail = {
   fromName: string;
   subject: string;
   text: string;
+  html?: string;
   unsubscribeUrl?: string;
   inReplyTo?: string | null;
   threadId?: string | null;
 };
+
+const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
 
 export function buildMime(m: OutMail): string {
   const headers = [
@@ -116,8 +119,6 @@ export function buildMime(m: OutMail): string {
     `To: ${m.to}`,
     `Subject: ${encodeHeader(m.subject)}`,
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
   ];
   if (m.inReplyTo) headers.push(`In-Reply-To: ${m.inReplyTo}`, `References: ${m.inReplyTo}`);
   if (m.unsubscribeUrl) {
@@ -127,8 +128,28 @@ export function buildMime(m: OutMail): string {
       'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
     );
   }
-  const body = Buffer.from(m.text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
-  return `${headers.join('\r\n')}\r\n\r\n${body}`;
+  if (!m.html) {
+    headers.push('Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64');
+    return `${headers.join('\r\n')}\r\n\r\n${b64(m.text)}`;
+  }
+  const boundary = `zydoo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+  return [
+    headers.join('\r\n'),
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    b64(m.text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    b64(m.html),
+    `--${boundary}--`,
+    '',
+  ].join('\r\n');
 }
 
 export async function send(m: OutMail): Promise<{ id: string; threadId: string; rfcMessageId: string | null }> {
