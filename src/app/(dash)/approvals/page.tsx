@@ -5,12 +5,20 @@ import { Notices, StatusPill, name, when } from '../../ui';
 
 export default async function Approvals({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  const { data: rows } = await db()
+  const { data: raw, error } = await db()
     .from('emails')
-    .select('*, prospect:prospects(*), inbound:emails!emails_in_reply_to_fkey(subject, body_text, received_at, classification)')
+    .select('*, prospect:prospects!emails_prospect_id_fkey(*)')
     .eq('status', 'pending_approval')
-    .order('kind', { ascending: false }) // replies first
     .order('created_at');
+  if (error) throw new Error(`Could not load approvals: ${error.message}`);
+
+  // Load the prospect's message each reply draft answers (separate query: self-joins are fragile in PostgREST).
+  const inboundIds = (raw || []).map((r: any) => r.in_reply_to).filter(Boolean);
+  const { data: inbound } = inboundIds.length
+    ? await db().from('emails').select('id, subject, body_text, received_at, classification').in('id', inboundIds)
+    : { data: [] as any[] };
+  const byId = new Map((inbound || []).map((m: any) => [m.id, m]));
+  const rows = (raw || []).map((r: any) => ({ ...r, inbound: r.in_reply_to ? byId.get(r.in_reply_to) : null }));
   const replies = (rows || []).filter((r: any) => r.kind === 'reply');
   const outreach = (rows || []).filter((r: any) => r.kind === 'sequence');
 
