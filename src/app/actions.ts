@@ -243,7 +243,10 @@ export async function sendMagicLink(formData: FormData) {
   // Same message either way, so the form doesn't reveal who has access.
   if (allowed) {
     const supa = await authClient();
-    await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.appUrl()}/auth/callback`, shouldCreateUser: true } });
+    const { error } = await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.appUrl()}/auth/callback`, shouldCreateUser: true } });
+    if (error?.status === 429 || /rate limit|only request this after/i.test(error?.message || '')) {
+      redirect(`/login?error=${encodeURIComponent('Too many sign-in emails requested. Use the most recent link already in your inbox, or wait a few minutes and try again.')}`);
+    }
   }
   redirect('/login?sent=1');
 }
