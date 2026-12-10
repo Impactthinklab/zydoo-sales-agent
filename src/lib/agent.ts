@@ -136,7 +136,14 @@ export async function runSendJob() {
           .maybeSingle();
         firstSubject = first?.subject?.replace(/^\s*<ADV>\s*/i, '') || null;
       }
-      const draft = await writeOutreach(p, s, step, firstSubject);
+      let draft;
+      try {
+        draft = await writeOutreach(p, s, step, firstSubject);
+      } catch (e: any) {
+        (summary.failed as number)++;
+        summary.last_error = `${p.email}: ${String(e?.message || e).slice(0, 200)}`;
+        continue; // try this prospect again next run
+      }
       const row = {
         prospect_id: p.id,
         direction: 'outbound',

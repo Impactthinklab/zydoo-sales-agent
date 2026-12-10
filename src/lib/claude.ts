@@ -6,15 +6,23 @@ let client: Anthropic | null = null;
 const ai = () => (client ||= new Anthropic({ apiKey: env.anthropicKey() }));
 
 async function structured<T>(system: string, user: string, schema: Record<string, unknown>): Promise<T> {
-  const res = await ai().messages.create({
-    model: env.anthropicModel(),
-    max_tokens: 1500,
-    system,
-    messages: [{ role: 'user', content: user }],
-    output_config: { format: { type: 'json_schema', schema } },
-  });
-  const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
-  return JSON.parse(text) as T;
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res = await ai().messages.create({
+      model: env.anthropicModel(),
+      max_tokens: 8000,
+      system,
+      messages: [{ role: 'user', content: user }],
+      output_config: { format: { type: 'json_schema', schema }, effort: 'medium' },
+    });
+    const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+    try {
+      return JSON.parse(text) as T;
+    } catch (e) {
+      lastErr = new Error(`Claude returned incomplete output (stop_reason: ${res.stop_reason}).`);
+    }
+  }
+  throw lastErr;
 }
 
 function context(s: Settings) {
