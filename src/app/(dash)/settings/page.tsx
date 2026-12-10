@@ -124,10 +124,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <label>Website</label>
                 <input type="url" name="website_url" defaultValue={s.website_url} />
               </div>
-              <div className="field">
-                <label>Bulk discount code</label>
-                <input type="text" name="discount_code" defaultValue={s.discount_code} />
-              </div>
             </div>
             <div className="field">
               <label>Booking link for calls (optional)</label>

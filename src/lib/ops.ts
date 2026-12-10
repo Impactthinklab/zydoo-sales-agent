@@ -96,7 +96,7 @@ export function composeBody(p: Prospect, s: Settings, body: string, step: string
   const footer = [
     '',
     `${s.persona_name}`,
-    `${s.sender_title} | Zydoo`,
+    `${s.sender_title}, Zydoo`,
     s.website_url,
     '',
     '--',

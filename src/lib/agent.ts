@@ -340,7 +340,7 @@ export async function runReplyJob() {
         });
         summary.drafts++;
       }
-      await gmail.labelMessage(id, a.escalate ? 'Zydoo/Needs Rueben' : a.draft_needed ? 'Zydoo/Needs approval' : `Zydoo/${status}`);
+      await gmail.labelMessage(id, a.escalate ? 'Zydoo/Needs you' : a.draft_needed ? 'Zydoo/Needs approval' : `Zydoo/${status}`);
       const name = [prospect.first_name, prospect.last_name].filter(Boolean).join(' ') || prospect.email;
       await notify(
         `${a.escalate ? '🚩 Needs you' : '💬 New reply'}: ${name}${prospect.company ? ` (${prospect.company})` : ''} — ${a.classification}\n${a.summary}${

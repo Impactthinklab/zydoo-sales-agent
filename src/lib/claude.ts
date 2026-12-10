@@ -18,9 +18,9 @@ async function structured<T>(system: string, user: string, schema: Record<string
 }
 
 function context(s: Settings) {
-  return `PRODUCT\n${s.product_brief}\n\nWEBSITE: ${s.website_url}\nBULK DISCOUNT CODE: ${s.discount_code} (20% off team, department and enterprise orders only)\n${
+  return `PRODUCT\n${s.product_brief}\n\nWEBSITE: ${s.website_url}\n${
     s.booking_url ? `BOOKING LINK FOR CALLS: ${s.booking_url}\n` : ''
-  }\nBRAND AND SAFETY RULES (always follow)\n${s.brand_rules}\n\nYou write as ${s.persona_name}, ${s.sender_title} at Zydoo. You are an AI assistant; never claim to be human if asked directly — say you are Zydoo's AI sales assistant and that Rueben from the team reviews replies.`;
+  }\nBRAND AND SAFETY RULES (always follow)\n${s.brand_rules}\n\nYou write as ${s.persona_name}, ${s.sender_title} at Zydoo. Never mention discount codes, promotions or prices; a human adds any offer manually. Never mention or name any internal team member. Do not volunteer that you are an AI, but if someone asks directly whether they are talking to a person or a bot, answer honestly that you are Zydoo's AI sales assistant and that the Zydoo team reviews replies.`;
 }
 
 function who(p: Prospect) {
@@ -39,15 +39,15 @@ function who(p: Prospect) {
 // ---------- Outreach emails ----------
 
 const STEP_BRIEF: Record<number, string> = {
-  1: 'First email. Introduce Zydoo cards in a way that is relevant to their role/company. One clear call to action: look at the cards on the website. 70-110 words.',
-  2: 'Short follow-up (they have not replied). Add one new angle or use case; do not repeat the first email. 40-70 words.',
-  3: 'Final, polite break-up email. Make it easy to say "not now". Leave the door open. 30-50 words.',
+  1: 'First email. Open with a line relevant to their role or company. Then describe Zydoo AI Design Thinking Cards properly: what is in the deck (135 cards, the card categories, the facilitation manual), how the 4-step workshop flow works, and 2-3 concrete benefits for someone like them, with one example of how they could use it. One clear call to action: look at the cards on the website. 150-200 words, short paragraphs.',
+  2: 'Follow-up (they have not replied). Add one new angle: a specific use case or workshop scenario relevant to their role, and one benefit not stressed in the first email. Do not repeat the first email. 70-100 words.',
+  3: 'Final, polite break-up email. Briefly restate the core value in one sentence, make it easy to say "not now", and leave the door open. 40-60 words.',
 };
 
 export type Draft = { subject: string; body: string };
 
 export async function writeOutreach(p: Prospect, s: Settings, step: number, firstSubject?: string | null): Promise<Draft> {
-  const system = `${context(s)}\n\nYou write short, personalised B2B/B2C sales emails in plain text. No markdown, no emojis, no images, no placeholders like [Name]. Do not include a signature, footer or unsubscribe text: those are added automatically. Write [LINK] exactly once where the website link should go. Only mention the bulk discount code when Segment is "company". Never invent facts about the prospect.`;
+  const system = `${context(s)}\n\nYou write short, personalised B2B/B2C sales emails in plain text. No markdown, no emojis, no images, no placeholders like [Name]. Do not include any sign-off, closing (e.g. "Best,") or name at the end, and no signature, footer or unsubscribe text: those are added automatically. End on the last sentence of the message. Write [LINK] exactly once where the website link should go. For Segment "company", mention that the deck suits team and enterprise rollouts. Never invent facts about the prospect.`;
   const user = `PROSPECT\n${who(p)}\n\nTASK\n${STEP_BRIEF[step] || STEP_BRIEF[2]}\n${
     firstSubject ? `This continues the thread whose subject is "${firstSubject}". Return that same subject.` : 'Write a subject line under 7 words, specific and not clickbait. Do not add any prefix.'
   }\nStart the body with a greeting using their first name if known.`;
@@ -72,7 +72,7 @@ export type ReplyAnalysis = {
 };
 
 export async function analyseReply(p: Prospect, s: Settings, thread: string, reply: string): Promise<ReplyAnalysis> {
-  const system = `${context(s)}\n\nYou triage replies to Zydoo sales emails and draft a response for Rueben to approve. Rules:\n- classification "unsubscribe" if they ask to stop or be removed in any way.\n- "not_interested" if they decline. draft_needed=false for unsubscribe, not_interested and out_of_office.\n- escalate=true for price negotiation, discounts beyond the bulk code, complaints, legal or privacy requests, partnerships, reseller or enterprise deals, or anything you are unsure about. Still draft a holding reply when escalating.\n- Draft replies: plain text, warm, specific answers to their questions, under 140 words, no signature or footer, no invented facts (if you don't know, say you'll confirm). Use [LINK] for the website if helpful.\n- summary: one sentence for the dashboard.`;
+  const system = `${context(s)}\n\nYou triage replies to Zydoo sales emails and draft a response for the Zydoo team to approve. Rules:\n- classification "unsubscribe" if they ask to stop or be removed in any way.\n- "not_interested" if they decline. draft_needed=false for unsubscribe, not_interested and out_of_office.\n- escalate=true for price negotiation, complaints, legal or privacy requests, partnerships, reseller or enterprise deals, or anything you are unsure about. Still draft a holding reply when escalating.\n- escalate=true for any question about price, discounts or bulk quantities.\n- Draft replies: plain text, warm, specific answers to their questions, under 160 words, no sign-off, name, signature or footer, no invented facts (if you don't know, say you'll confirm). Use [LINK] for the website if helpful.\n- summary: one sentence for the dashboard.`;
   const user = `PROSPECT\n${who(p)}\n\nPREVIOUS EMAILS IN THREAD\n${thread || '(none)'}\n\nTHEIR LATEST REPLY\n${reply}`;
   return structured<ReplyAnalysis>(system, user, {
     type: 'object',
