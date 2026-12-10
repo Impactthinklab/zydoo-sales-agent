@@ -1,16 +1,19 @@
 import { db } from '@/lib/supabase';
 import { getSettings } from '@/lib/ops';
 import { isConnected } from '@/lib/gmail';
-import { addAdmin, saveSettings } from '../../actions';
+import { addAdmin, changePassword, resetAdminPassword, saveSettings } from '../../actions';
+import { requireAdmin } from '@/lib/auth';
 import { Notices, when } from '../../ui';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
+  const me = await requireAdmin();
   const s = await getSettings();
   const gmail = await isConnected();
-  const { data: admins } = await db().from('admin_users').select('email');
+  const { data: admins } = await db().from('admin_users').select('email, must_change_password').order('created_at');
+  const mustChange = admins?.find((a) => a.email === me)?.must_change_password;
 
   return (
     <>
@@ -149,13 +152,50 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
       </form>
 
-      <div className="card" style={{ marginTop: 24 }}>
+      <div className="card" style={{ marginTop: 24 }} id="password">
+        <h2>Your password</h2>
+        {mustChange && <div className="notice warn">You're using a temporary password. Set your own below.</div>}
+        <form action={changePassword} className="grid g3" style={{ alignItems: 'end' }}>
+          <div className="field">
+            <label>New password (min 10 characters)</label>
+            <input type="password" name="password" minLength={10} required autoComplete="new-password" />
+          </div>
+          <div className="field">
+            <label>Confirm new password</label>
+            <input type="password" name="confirm" minLength={10} required autoComplete="new-password" />
+          </div>
+          <div className="field">
+            <button className="btn primary">Change password</button>
+          </div>
+        </form>
+      </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
         <h2>Dashboard access</h2>
-        <p className="muted small">{(admins || []).map((a) => a.email).join(' · ')}</p>
+        <table style={{ marginBottom: 12 }}>
+          <tbody>
+            {(admins || []).map((a) => (
+              <tr key={a.email}>
+                <td>
+                  {a.email}
+                  {a.email === me ? <span className="muted small"> (you)</span> : null}
+                </td>
+                <td className="small muted">{a.must_change_password ? 'Temporary password' : 'Own password set'}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <form action={resetAdminPassword} className="inline">
+                    <input type="hidden" name="email" value={a.email} />
+                    <button className="btn">Reset password</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <form action={addAdmin} className="row">
           <input type="email" name="email" placeholder="name@gmail.com" required style={{ maxWidth: 320 }} />
           <button className="btn">Give access</button>
         </form>
+        <p className="muted small" style={{ marginTop: 8 }}>A temporary password is shown once after you give access or reset. Share it privately.</p>
       </div>
     </>
   );

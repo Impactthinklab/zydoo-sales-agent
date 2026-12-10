@@ -87,7 +87,7 @@ tr:last-child td { border-bottom: 0; }
 
 form.inline { display: inline; }
 label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
-input[type=text], input[type=email], input[type=number], input[type=url], select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=url], select, textarea {
   width: 100%; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
 }
 textarea { min-height: 120px; resize: vertical; font-family: inherit; }

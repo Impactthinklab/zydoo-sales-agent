@@ -1,6 +1,7 @@
 'use server';
 
 import Papa from 'papaparse';
+import { randomBytes } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireAdmin } from '@/lib/auth';
@@ -226,27 +227,75 @@ export async function saveSettings(formData: FormData) {
   redirect('/settings?msg=Settings+saved');
 }
 
+function tempPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = randomBytes(14);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+/** Creates (or resets) a login for this email with a temporary password shown once on screen. */
+async function issueLogin(email: string) {
+  const password = tempPassword();
+  const { data: list } = await db().auth.admin.listUsers({ page: 1, perPage: 1000 });
+  const existing = list?.users.find((u) => u.email?.toLowerCase() === email);
+  const { error } = existing
+    ? await db().auth.admin.updateUserById(existing.id, { password, email_confirm: true })
+    : await db().auth.admin.createUser({ email, password, email_confirm: true });
+  if (error) throw new Error(error.message);
+  await db().from('admin_users').upsert({ email, must_change_password: true });
+  return password;
+}
+
 export async function addAdmin(formData: FormData) {
   const actor = await requireAdmin();
   const email = String(formData.get('email') || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) redirect('/settings?err=Enter+a+valid+email');
-  await db().from('admin_users').upsert({ email });
+  let password = '';
+  try {
+    password = await issueLogin(email);
+  } catch (e: any) {
+    redirect(`/settings?err=${encodeURIComponent(e.message)}`);
+  }
   await audit(actor, 'admin_added', 'admin_users', email);
-  redirect('/settings?msg=Admin+added');
+  redirect(`/settings?msg=${encodeURIComponent(`Access given to ${email}. Temporary password (shown once): ${password} — they'll be asked to change it at first sign-in.`)}`);
+}
+
+export async function resetAdminPassword(formData: FormData) {
+  const actor = await requireAdmin();
+  const email = String(formData.get('email') || '').trim().toLowerCase();
+  let password = '';
+  try {
+    password = await issueLogin(email);
+  } catch (e: any) {
+    redirect(`/settings?err=${encodeURIComponent(e.message)}`);
+  }
+  await audit(actor, 'admin_password_reset', 'admin_users', email);
+  redirect(`/settings?msg=${encodeURIComponent(`New temporary password for ${email} (shown once): ${password}`)}`);
+}
+
+export async function changePassword(formData: FormData) {
+  const actor = await requireAdmin();
+  const password = String(formData.get('password') || '');
+  const confirm = String(formData.get('confirm') || '');
+  if (password.length < 10) redirect('/settings?err=Password+must+be+at+least+10+characters');
+  if (password !== confirm) redirect('/settings?err=Passwords+do+not+match');
+  const supa = await authClient();
+  const { error } = await supa.auth.updateUser({ password });
+  if (error) redirect(`/settings?err=${encodeURIComponent(error.message)}`);
+  await db().from('admin_users').update({ must_change_password: false }).eq('email', actor);
+  await audit(actor, 'password_changed', 'admin_users', actor);
+  redirect('/settings?msg=Password+changed');
 }
 
 // ---------- Login ----------
 
-export async function sendMagicLink(formData: FormData) {
+export async function signInWithPassword(formData: FormData) {
   const email = String(formData.get('email') || '').trim().toLowerCase();
-  const { data: allowed } = await db().from('admin_users').select('email').eq('email', email).maybeSingle();
-  // Same message either way, so the form doesn't reveal who has access.
-  if (allowed) {
-    const supa = await authClient();
-    const { error } = await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.appUrl()}/auth/callback`, shouldCreateUser: true } });
-    if (error?.status === 429 || /rate limit|only request this after/i.test(error?.message || '')) {
-      redirect(`/login?error=${encodeURIComponent('Too many sign-in emails requested. Use the most recent link already in your inbox, or wait a few minutes and try again.')}`);
-    }
-  }
-  redirect('/login?sent=1');
+  const password = String(formData.get('password') || '');
+  const { data: allowed } = await db().from('admin_users').select('email, must_change_password').eq('email', email).maybeSingle();
+  if (!allowed) redirect('/login?error=Wrong+email+or+password');
+  const supa = await authClient();
+  const { error } = await supa.auth.signInWithPassword({ email, password });
+  if (error) redirect(`/login?error=${encodeURIComponent(error.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'Wrong email or password')}`);
+  redirect(allowed.must_change_password ? '/settings?msg=Welcome!+Please+set+your+own+password+below.#password' : '/');
 }
